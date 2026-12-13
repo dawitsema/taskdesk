@@ -22,6 +22,7 @@ import { trustedPhoneKey } from './macguardmac.ts';
 import { aadFor, seal } from './sealed.ts';
 import { checkSigned } from './macguardsig.ts';
 import { loginsHelperPath, loginsKeyFile } from './loginsmac.ts';
+import { setAside } from './setaside.ts';
 import { spawn } from 'node:child_process';
 
 export const tokensFile = () => process.env.TASKDESK_LOGINS_TOKENS || path.join(os.homedir(), '.taskdesk', 'logins-tokens.json');
@@ -65,7 +66,9 @@ function loadVaults(): Saved {
   try {
     const v = JSON.parse(fs.readFileSync(tokensFile(), 'utf8')) as Saved;
     return { vaults: Array.isArray(v.vaults) ? v.vaults.filter((x) => typeof x?.name === 'string').map((x) => ({ name: x.name, account: String(x.account ?? ''), role: x.role === 'free' ? ('free' as const) : ('item' as const), ...(typeof x.title === 'string' && x.title && x.title !== x.name ? { title: x.title.slice(0, 100) } : {}), ...(typeof x.addedAt === 'number' ? { addedAt: x.addedAt } : {}) })) : [] };
-  } catch {
+  } catch (e) {
+    // A list that does not read is kept aside, never saved over: the next setup would drop every other vault.
+    if ((e as NodeJS.ErrnoException).code !== 'ENOENT') setAside(tokensFile(), e);
     return { vaults: [] };
   }
 }

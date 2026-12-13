@@ -67,6 +67,7 @@ import {
   syncFromEnv,
   writePersonOrder,
 } from './serveraccounts.ts';
+import { setAside } from './setaside.ts';
 
 const LIVE = 'Claude Code-credentials';
 const SAVED = 'taskdesk-accounts';
@@ -710,7 +711,13 @@ type LocalIndex = { active: string | null; accounts: { email: string; plan: stri
 const localFile = () => path.join(process.env.TASKDESK_DATA ?? path.join(os.homedir(), '.taskdesk'), 'claude-tokens.json');
 function localIndex(): LocalIndex {
   if (isServer()) return { active: null, accounts: [] };
-  const raw = readJson<Partial<LocalIndex>>(localFile(), {});
+  let raw: Partial<LocalIndex> = {};
+  try {
+    raw = JSON.parse(fs.readFileSync(localFile(), 'utf8')) as Partial<LocalIndex>;
+  } catch (e) {
+    // A list that does not read is kept aside, never saved over: the next account added would drop all the others.
+    if ((e as NodeJS.ErrnoException).code !== 'ENOENT') setAside(localFile(), e);
+  }
   const accounts = Array.isArray(raw.accounts) ? raw.accounts.filter((a) => a && typeof a.email === 'string') : [];
   const active = typeof raw.active === 'string' && accounts.some((a) => a.email === raw.active) ? raw.active : null;
   return { active, accounts };
